@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>TestRanking Engine</title>
+<style>
+  :root {
+    --bg: #0F172A;
+    --card: #1E293B;
+    --card2: #172033;
+    --accent: #CB307A;
+    --accent-soft: rgba(203,48,122,0.14);
+    --line: rgba(255,255,255,0.08);
+    --txt: #FFFFFF;
+    --txt2: rgba(255,255,255,0.62);
+    --txt3: rgba(255,255,255,0.38);
+    --green: #22C55E;
+    --red: #F43F5E;
+    --purple: #A855F7;
+    --blue: #3B82F6;
+    --amber: #F59E0B;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--txt);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    font-size: 15px; line-height: 1.5; overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .hidden { display: none !important; }
+  .spin { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: sp 0.8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .center-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+  /* Top App Bar */
+  .appbar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border-bottom: 1px solid var(--line); flex-shrink: 0; padding-top: max(10px, env(safe-area-inset-top)); }
+  .appbar .iconbtn { background: transparent; border: none; color: var(--txt); font-size: 20px; padding: 6px; cursor: pointer; border-radius: 8px; line-height: 1; }
+  .appbar .title { flex: 1; min-width: 0; }
+  .appbar .title h1 { font-size: 14px; font-weight: 700; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .appbar .title p { font-size: 11px; color: var(--txt2); margin: 1px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .langbtn { background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--txt2); font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+  .timer { display: flex; align-items: center; gap: 5px; background: rgba(0,0,0,0.28); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-family: ui-monospace, monospace; font-weight: 700; font-size: 13px; }
+  .timer.warn { color: var(--amber); border-color: rgba(245,158,11,0.4); }
+  .timer svg { width: 13px; height: 13px; }
+  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px; }
+  /* Section chips */
+  .secbar { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; background: rgba(30,41,59,0.6); border-bottom: 1px solid var(--line); flex-shrink: 0; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .secbar::-webkit-scrollbar { display: none; }
+  .chip { flex-shrink: 0; padding: 6px 12px; border-radius: 20px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); color: var(--txt2); font-size: 12px; white-space: nowrap; cursor: pointer; }
+  .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* Cards */
+  .qcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .qhead { display: flex; align-items: flex-start; gap: 10px; }
+  .qnum { flex-shrink: 0; min-width: 24px; height: 24px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); border-radius: 8px; font-weight: 700; font-size: 12px; }
+  .qbody { flex: 1; min-width: 0; overflow-x: auto; }
+  .qmarks { flex-shrink: 0; color: var(--txt3); font-size: 11px; }
+  .passage { background: rgba(59,130,246,0.05); border: 1px solid rgba(59,130,246,0.2); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .passage .lbl { color: var(--blue); font-size: 10px; font-weight: 700; letter-spacing: 1px; margin-bottom: 6px; }
+  .opts { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .opt { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: rgba(30,41,59,0.5); border: 1px solid rgba(255,255,255,0.06); cursor: pointer; transition: background 0.12s, border-color 0.12s; }
+  .opt:active { background: rgba(255,255,255,0.04); }
+  .opt.sel { background: var(--accent-soft); border-color: var(--accent); border-width: 1.5px; }
+  .opt .key { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; background: rgba(255,255,255,0.08); color: var(--txt2); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+  .opt.sel .key { background: var(--accent); color: #fff; }
+  .opt .otxt { flex: 1; min-width: 0; overflow-x: auto; }
+  .opt .tick { flex-shrink: 0; color: var(--accent); font-size: 18px; opacity: 0; }
+  .opt.sel .tick { opacity: 1; }
+  .opt.correct { background: rgba(34,197,94,0.12); border-color: var(--green); }
+  .opt.correct .key { background: var(--green); color: #fff; }
+  .opt.wrong { background: rgba(244,63,94,0.12); border-color: var(--red); }
+  .opt.wrong .key { background: var(--red); color: #fff; }
+  .opt .mark { flex-shrink: 0; font-size: 16px; }
+  .qimg { margin-top: 10px; background: #fff; border-radius: 6px; padding: 4px; display: inline-block; }
+  .qimg img { max-width: 100%; max-height: 300px; display: block; }
+  /* Bottom bar */
+  .botbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--card); border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .obtn { background: transparent; border: 1px solid rgba(255,255,255,0.16); color: var(--txt2); font-size: 11px; padding: 8px 10px; border-radius: 10px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+  .obtn:disabled { opacity: 0.4; }
+  .obtn.marked { color: var(--purple); border-color: var(--purple); }
+  .navbtn { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: var(--txt); font-size: 13px; font-weight: 700; padding: 10px 16px; border-radius: 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .navbtn:disabled { opacity: 0.3; }
+  .primary { background: var(--accent); color: #fff; border: none; padding: 9px 14px; border-radius: 10px; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .spacer { flex: 1; }
+  /* Instructions */
+  .instr-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .instr-box.accent { background: var(--accent-soft); border-color: rgba(203,48,122,0.3); }
+  .instr-box h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0 0 10px; }
+  .instr-box h3 .dot { color: var(--accent); }
+  .breakdown { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .breakdown .pill { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--txt2); }
+  .fullbtn { width: 100%; padding: 13px; border-radius: 12px; background: var(--accent); color: #fff; border: none; font-weight: 700; font-size: 15px; cursor: pointer; }
+  /* Palette drawer */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 40; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(84vw, 340px); background: var(--bg); z-index: 41; transform: translateX(100%); transition: transform 0.24s ease; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,0.4); }
+  .drawer.show { transform: translateX(0); }
+  .drawer .dhead { background: var(--card); padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); }
+  .drawer .dhead h2 { font-size: 16px; margin: 0 0 12px; }
+  .legend { display: flex; justify-content: space-around; }
+  .legend .li { text-align: center; }
+  .legend .li .cnt { display: inline-block; min-width: 30px; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; }
+  .legend .li .lbl { font-size: 10px; color: var(--txt2); margin-top: 2px; }
+  .dscroll { flex: 1; overflow-y: auto; padding: 12px; }
+  .dsec-name { color: var(--txt2); font-size: 12px; font-weight: 700; padding: 8px 0; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .gcell { aspect-ratio: 1; border-radius: 8px; background: rgba(255,255,255,0.08); color: #fff; font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid transparent; }
+  .gcell.ans { background: var(--green); }
+  .gcell.rev { background: var(--purple); }
+  .gcell.notans { background: var(--red); }
+  .gcell.cur { border-color: #fff; }
+  /* Result */
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .metric { border-radius: 14px; padding: 14px; text-align: center; }
+  .metric .v { font-size: 21px; font-weight: 800; }
+  .metric .l { font-size: 10px; color: var(--txt2); margin-top: 2px; }
+  .rowcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .rowcard h4 { font-size: 13px; margin: 0 0 10px; }
+  .summary { display: flex; justify-content: space-around; text-align: center; }
+  .summary .v { font-weight: 700; font-size: 15px; }
+  .summary .l { font-size: 10px; color: var(--txt2); }
+  .cutoff { display: flex; align-items: center; gap: 12px; border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .cutoff.pass { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); }
+  .cutoff.fail { background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.3); }
+  .secrow { background: var(--card); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+  .secrow .top { display: flex; justify-content: space-between; font-size: 12px; }
+  .bar { height: 6px; border-radius: 4px; background: rgba(255,255,255,0.08); margin-top: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .topics { display: flex; gap: 8px; margin-top: 12px; }
+  .topics .tcol { flex: 1; border-radius: 12px; padding: 10px; font-size: 10px; }
+  .topics .tcol.s { background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.2); }
+  .topics .tcol.w { background: rgba(244,63,94,0.08); border: 1px solid rgba(244,63,94,0.2); }
+  .topics .tcol h5 { margin: 0 0 6px; font-size: 11px; }
+  .topper { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; font-size: 12px; }
+  .topper .rk { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 10px; color: #000; }
+  .sectitle { font-size: 13px; font-weight: 700; margin: 14px 0 8px; }
+  .actbtns { display: flex; gap: 8px; }
+  .ghostbtn { background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: #fff; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  /* Solution explanation */
+  .expl { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.2); border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .expl .lbl { color: var(--amber); font-size: 10px; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; margin-bottom: 8px; }
+  .badge.ok { background: rgba(34,197,94,0.16); color: var(--green); }
+  .badge.no { background: rgba(244,63,94,0.16); color: var(--red); }
+  .badge.skip { background: rgba(255,255,255,0.1); color: var(--txt2); }
+  /* MathJax sizing */
+  .MathJax_Display, .MathJax_SVG_Display { margin: 4px 0 !important; }
+  mjx-container { max-width: 100%; }
+</style>
+</head>
+<body>
+<!-- Loading -->
+<div id="v-loading" class="center-col">
+  <div class="spin"></div>
+  <div id="loading-title" style="font-weight:700;">Loading Question Paper…</div>
+  <div id="loading-sub" style="color:var(--txt2);font-size:12px;"></div>
+</div>
+
+<!-- Error -->
+<div id="v-error" class="center-col hidden">
+  <div style="font-size:44px;">⚠️</div>
+  <div id="error-msg" style="color:var(--txt2);"></div>
+  <button class="ghostbtn" onclick="TR.close()">Go Back</button>
+</div>
+
+<!-- App root (all phases render into these) -->
+<div id="app" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+  <div id="appbar" class="appbar"></div>
+  <div id="secbar" class="secbar hidden"></div>
+  <div id="scroll" class="scroll"></div>
+  <div id="botbar" class="botbar hidden"></div>
+</div>
+
+<!-- Palette drawer -->
+<div id="overlay" class="overlay" onclick="TR.closePalette()"></div>
+<div id="drawer" class="drawer"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.4/MathJax.js?config=TeX-AMS_HTML"></script>
+<script>
+/* ── MathJax config (set before queueing) ── */
+if (window.MathJax) {
+  MathJax.Hub && MathJax.Hub.Config({
+    tex2jax: {
+      inlineMath: [['$','$'], ['\\(','\\)']],
+      displayMath: [['$$','$$'], ['\\[','\\]']],
+      processEscapes: true, processEnvironments: true,
+      skipTags: ['script','noscript','style','textarea','pre','code']
+    },
+    "HTML-CSS": { scale: 100, showMathMenu: false, imageFont: null },
+    showMathMenu: false, messageStyle: "none"
+  });
+}
+function typeset(el) {
+  try {
+    if (window.MathJax && MathJax.Hub) {
+      MathJax.Hub.Queue(["Typeset", MathJax.Hub, el]);
+    }
+  } catch (e) {}
+}
+
+var TR = (function () {
+  var S = {
+    data: null, lang: 'en', sections: [], secIdx: 0, qIdx: 0,
+    answers: {}, marked: {}, visited: {}, unansTimes: {},
+    totalSeconds: 3600, timeLeft: 3600, timerId: null, qStart: 0,
+    phase: 'loading', instructions: null,
+    solSections: [], solSecIdx: 0, solQIdx: 0,
+    result: null, attemptNo: 1, submitting: false, loadingSol: false
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id) { $(id).classList.remove('hidden'); }
+  function hide(id) { $(id).classList.add('hidden'); }
+  function esc(s) { return (s == null ? '' : String(s)); }
+
+  /* ── Bridge to Flutter (returns a Promise) ── */
+  function bridge(name, arg) {
+    try {
+      if (window.flutter_inappwebview) {
+        return window.flutter_inappwebview.callHandler(name, arg || {});
+      }
+    } catch (e) {}
+    return Promise.resolve(null);
+  }
+
+  function isBi() {
+    return S.sections.some(function (s) { return s.is_bi_langual; });
+  }
+  function qHtml(q) {
+    return (S.lang === 'hi' && q.question_hi) ? q.question_hi : (q.question_en || q.question_hi || '');
+  }
+  function qImg(q) {
+    return (S.lang === 'hi' && q.question_hi_image) ? q.question_hi_image : (q.question_en_image || '');
+  }
+  function compHtml(q) {
+    return (S.lang === 'hi' && q.comprehensive_hi) ? q.comprehensive_hi : (q.comprehensive_en || '');
+  }
+  function optHtml(o) {
+    return (S.lang === 'hi' && o.hi) ? o.hi : (o.en || o.hi || '');
+  }
+  function optImg(o) {
+    return (S.lang === 'hi' && o.img_hi) ? o.img_hi : (o.img_en || '');
+  }
+  function optUid(o) {
+    return S.lang === 'hi' ? (o.uid_hi || o.uid_en || '') : (o.uid_en || o.uid_hi || '');
+  }
+  function totalQs() {
+    return S.sections.reduce(function (a, s) { return a + s.questions.length; }, 0);
+  }
+  function flatIdx() {
+    var n = 0;
+    for (var i = 0; i < S.secIdx; i++) n += S.sections[i].questions.length;
+    return n + S.qIdx + 1;
+  }
+  function fmtTime(sec) {
+    sec = Math.max(0, sec);
+    var m = String(Math.floor(sec / 60)).padStart(2, '0');
+    var s = String(sec % 60).padStart(2, '0');
+    return m + ':' + s;
+  }
+  function letter(n) { return String.fromCharCode(64 + n); }
+
+  /* ── BOOT: read injected config, decide phase ── */
+  function boot() {
+    var cfg = window.__TR_CONFIG__ || {};
+    S.lang = cfg.lang || 'en';
+    $('loading-sub').textContent = cfg.seriesName || '';
+
+    if (cfg.reviewMode) {
+      $('loading-title').textContent = 'Loading Scorecard…';
+      bridge('fetchResult', { attempt: cfg.reviewAttemptNo || 1 }).then(function (res) {
+        if (!res || !res.summary) { fail('Result for this attempt is not available yet.'); return; }
+        S.result = res;
+        S.attemptNo = cfg.reviewAttemptNo || 1;
+        renderResult();
+      });
+      return;
+    }
+
+    bridge('fetchQuestions', { lang: S.lang }).then(function (paper) {
+      if (!paper || !paper.sections || !paper.sections.length) {
+        fail('This test has no questions available.'); return;
+      }
+      S.data = paper;
+      S.sections = paper.sections;
+      var mins = paper.seriesTime > 0 ? paper.seriesTime : (window.__TR_CONFIG__.totalTime || 60);
+      S.totalSeconds = mins * 60;
+      S.timeLeft = mins * 60;
+      return bridge('fetchInstructions', {});
+    }).then(function (instr) {
+      if (!S.sections.length) return;
+      S.instructions = instr;
+      hide('v-loading'); show('app');
+      if (instr && (instr.general_instruction_en || instr.general_instruction_hi ||
+                    instr.test_instruction_en || instr.test_instruction_hi)) {
+        renderInstructions();
+      } else {
+        startTest();
+      }
+    });
+  }
+
+  function fail(msg) {
+    hide('v-loading'); hide('app');
+    $('error-msg').textContent = msg;
+    show('v-error');
+  }
+
+  /* ── APP BAR (shared) ── */
+  function appbarTaking() {
+    var langBtn = isBi()
+      ? '<button class="langbtn" onclick="TR.toggleLang()">' + (S.lang === 'en' ? 'हिंदी' : 'ENG') + '</button>' : '';
+    var warn = S.timeLeft <= 60 ? ' warn' : '';
+    $('appbar').innerHTML =
+      '<button class="iconbtn" onclick="TR.close()">✕</button>' +
+      '<div class="title"><h1>' + esc(cfgName()) + '</h1><p>Q ' + flatIdx() + '/' + totalQs() +
+        ' • ' + esc(S.sections[S.secIdx].section_name) + '</p></div>' +
+      langBtn +
+      '<div class="timer' + warn + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M12 2h0"/></svg><span id="tval">' + fmtTime(S.timeLeft) + '</span></div>' +
+      '<button class="iconbtn" onclick="TR.openPalette()">▦</button>';
+  }
+  function cfgName() { return (window.__TR_CONFIG__ || {}).seriesName || 'Test'; }
+
+  /* ── INSTRUCTIONS PHASE ── */
+  function renderInstructions() {
+    S.phase = 'instructions';
+    hide('secbar'); hide('botbar');
+    var langBtn = isBi()
+      ? '<button class="langbtn" onclick="TR.toggleLang()">' + (S.lang === 'en' ? 'हिंदी' : 'English') + '</button>' : '';
+    $('appbar').innerHTML =
+      '<button class="iconbtn" onclick="TR.close()">✕</button>' +
+      '<div class="title"><h1>' + esc(cfgName()) + '</h1><p>' + totalQs() + ' Qs • ' + (S.totalSeconds / 60) + ' mins</p></div>' +
+      langBtn;
+
+    var gi = (S.lang === 'hi' && S.instructions.general_instruction_hi) ? S.instructions.general_instruction_hi : (S.instructions.general_instruction_en || '');
+    var ti = (S.lang === 'hi' && S.instructions.test_instruction_hi) ? S.instructions.test_instruction_hi : (S.instructions.test_instruction_en || '');
+
+    var html = '<div class="instr-box"><h3><span class="dot">▤</span> General Instructions</h3><div>' + gi + '</div></div>';
+    if (ti) html += '<div class="instr-box accent"><div>' + ti + '</div></div>';
+    html += '<div class="sectitle">Sectional Breakdown</div><div class="breakdown">';
+    S.sections.forEach(function (s) {
+      html += '<div class="pill">' + esc(s.section_name) + ' (' + s.questions.length + ' Qs)</div>';
+    });
+    html += '</div><div style="height:80px"></div>';
+    $('scroll').innerHTML = html;
+    show('botbar');
+    $('botbar').innerHTML = '<button class="fullbtn" onclick="TR.startTest()">Start Test</button>';
+    typeset($('scroll'));
+  }
+
+  /* ── TAKING PHASE ── */
+  function startTest() {
+    S.phase = 'taking';
+    startTimer();
+    S.qStart = Date.now();
+    onQuestionEntered();
+    renderTaking();
+  }
+
+  function startTimer() {
+    if (S.timerId) clearInterval(S.timerId);
+    S.timerId = setInterval(function () {
+      if (S.timeLeft <= 1) {
+        clearInterval(S.timerId); S.timerId = null;
+        doSubmit();
+      } else {
+        S.timeLeft--;
+        var t = $('tval');
+        if (t) t.textContent = fmtTime(S.timeLeft);
+        if (S.timeLeft === 60) { var tm = document.querySelector('.timer'); if (tm) tm.classList.add('warn'); }
+      }
+    }, 1000);
+  }
+
+  function onQuestionEntered() {
+    var q = S.sections[S.secIdx].questions[S.qIdx];
+    S.visited[q.qid] = true;
+    bridge('autosave', { qid: q.qid, sectionId: S.sections[S.secIdx].section_id });
+  }
+
+  function recordTime() {
+    var q = S.sections[S.secIdx].questions[S.qIdx];
+    var now = Date.now();
+    var elapsed = Math.floor((now - S.qStart) / 1000);
+    S.qStart = now;
+    if (elapsed <= 0) return;
+    if (S.answers[q.qid]) S.answers[q.qid].timeSpent += elapsed;
+    else S.unansTimes[q.qid] = (S.unansTimes[q.qid] || 0) + elapsed;
+  }
+
+  function renderTaking() {
+    appbarTaking();
+    show('secbar'); show('botbar');
+    // section chips
+    var chips = '';
+    S.sections.forEach(function (s, i) {
+      chips += '<div class="chip' + (i === S.secIdx ? ' active' : '') + '" onclick="TR.gotoSec(' + i + ')">' +
+        esc(s.section_name) + ' (' + s.questions.length + ')</div>';
+    });
+    $('secbar').innerHTML = chips;
+
+    var q = S.sections[S.secIdx].questions[S.qIdx];
+    var sel = S.answers[q.qid];
+    var html = '';
+    var comp = compHtml(q);
+    if (comp) html += '<div class="passage"><div class="lbl">DIRECTION / PASSAGE</div><div>' + comp + '</div></div>';
+
+    html += '<div class="qcard"><div class="qhead">' +
+      '<span class="qnum">' + flatIdx() + '</span>' +
+      '<div class="qbody">' + qHtml(q) + '</div>' +
+      '<span class="qmarks">+' + esc(q.marks) + '</span></div>';
+    var im = qImg(q);
+    if (im) html += '<div class="qimg"><img src="' + esc(im) + '"></div>';
+    html += '</div>';
+
+    html += '<div class="opts">';
+    q.options.forEach(function (o) {
+      var isSel = sel && sel.optionNum === o.num;
+      html += '<div class="opt' + (isSel ? ' sel' : '') + '" onclick="TR.selectOpt(' + o.num + ',\'' + jsStr(optUid(o)) + '\')">' +
+        '<span class="key">' + letter(o.num) + '</span>' +
+        '<div class="otxt">' + optHtml(o) + (optImg(o) ? '<div class="qimg"><img src="' + esc(optImg(o)) + '" style="max-height:60px"></div>' : '') + '</div>' +
+        '<span class="tick">✓</span></div>';
+    });
+    html += '</div><div style="height:12px"></div>';
+    $('scroll').innerHTML = html;
+    $('scroll').scrollTop = 0;
+
+    // bottom bar
+    var marked = !!S.marked[q.qid];
+    var atFirst = S.secIdx === 0 && S.qIdx === 0;
+    var lastSec = S.sections[S.sections.length - 1];
+    var atLast = S.secIdx === S.sections.length - 1 && S.qIdx === lastSec.questions.length - 1;
+    // On the very last question, the forward control becomes Submit; otherwise
+    // it is a full Next button. The standalone Submit lives in the palette now,
+    // so there is no tiny arrow next to a submit to mis-tap.
+    var forwardBtn = atLast
+      ? '<button class="primary" onclick="TR.confirmSubmit()">✓ Submit</button>'
+      : '<button class="navbtn" onclick="TR.next()">Next ›</button>';
+    $('botbar').innerHTML =
+      '<button class="obtn" ' + (sel ? '' : 'disabled') + ' onclick="TR.clearAns()">🗑 Clear</button>' +
+      '<button class="obtn' + (marked ? ' marked' : '') + '" onclick="TR.toggleReview()">⚑ ' + (marked ? 'Marked' : 'Mark') + '</button>' +
+      '<span class="spacer"></span>' +
+      '<button class="navbtn" ' + (atFirst ? 'disabled' : '') + ' onclick="TR.prev()">‹ Prev</button>' +
+      forwardBtn;
+    typeset($('scroll'));
+  }
+
+  function jsStr(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+
+  function selectOpt(num, uid) {
+    if (S.phase !== 'taking') return;
+    var q = S.sections[S.secIdx].questions[S.qIdx];
+    recordTime();
+    var existing = (S.answers[q.qid] && S.answers[q.qid].timeSpent) || S.unansTimes[q.qid] || 0;
+    S.answers[q.qid] = { optionNum: num, uniqueId: uid, timeSpent: existing };
+    renderTaking();
+  }
+  function clearAns() {
+    var q = S.sections[S.secIdx].questions[S.qIdx];
+    delete S.answers[q.qid];
+    renderTaking();
+  }
+  function toggleReview() {
+    var q = S.sections[S.secIdx].questions[S.qIdx];
+    if (S.marked[q.qid]) delete S.marked[q.qid]; else S.marked[q.qid] = true;
+    renderTaking();
+  }
+  function goto(sIdx, qIdx) {
+    recordTime();
+    S.secIdx = sIdx; S.qIdx = qIdx;
+    onQuestionEntered();
+    renderTaking();
+  }
+  function gotoSec(i) { goto(i, 0); }
+  function next() {
+    var sec = S.sections[S.secIdx];
+    if (S.qIdx < sec.questions.length - 1) goto(S.secIdx, S.qIdx + 1);
+    else if (S.secIdx < S.sections.length - 1) goto(S.secIdx + 1, 0);
+  }
+  function prev() {
+    if (S.qIdx > 0) goto(S.secIdx, S.qIdx - 1);
+    else if (S.secIdx > 0) goto(S.secIdx - 1, S.sections[S.secIdx - 1].questions.length - 1);
+  }
+  function toggleLang() {
+    S.lang = S.lang === 'en' ? 'hi' : 'en';
+    if (S.phase === 'instructions') renderInstructions();
+    else if (S.phase === 'taking') renderTaking();
+    else if (S.phase === 'solutions') { loadSolutions(); }
+  }
+
+  /* ── PALETTE DRAWER ── */
+  function openPalette() {
+    var tq = totalQs();
+    var ans = Object.keys(S.answers).length;
+    var rev = Object.keys(S.marked).length;
+    var vis = Object.keys(S.visited).length;
+    var html = '<div class="dhead"><h2>Question Palette</h2><div class="legend">' +
+      legendItem('Answered', ans, 'rgba(34,197,94,0.2)', 'var(--green)') +
+      legendItem('Not Ans', Math.max(0, vis - ans), 'rgba(244,63,94,0.2)', 'var(--red)') +
+      legendItem('Marked', rev, 'rgba(168,85,247,0.2)', 'var(--purple)') +
+      legendItem('Not Visited', Math.max(0, tq - vis), 'rgba(255,255,255,0.1)', 'var(--txt3)') +
+      '</div></div><div class="dscroll">';
+    var offset = 0;
+    S.sections.forEach(function (sec, sIdx) {
+      html += '<div class="dsec-name">' + esc(sec.section_name) + '</div><div class="grid">';
+      sec.questions.forEach(function (q, qIdx) {
+        var n = offset + qIdx + 1;
+        var cls = 'gcell';
+        var isAns = !!S.answers[q.qid], isRev = !!S.marked[q.qid], isVis = !!S.visited[q.qid];
+        if (isRev) cls += ' rev'; else if (isAns) cls += ' ans'; else if (isVis) cls += ' notans';
+        if (sIdx === S.secIdx && qIdx === S.qIdx) cls += ' cur';
+        html += '<div class="' + cls + '" onclick="TR.goto(' + sIdx + ',' + qIdx + ');TR.closePalette();">' + n + '</div>';
+      });
+      html += '</div>';
+      offset += sec.questions.length;
+    });
+    html += '</div>';
+    // Submit action now lives in the palette (moved out of the bottom bar so it
+    // can't be hit by a mis-tap on Next).
+    html += '<div style="padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card)">' +
+      '<button class="fullbtn" onclick="TR.closePalette();TR.confirmSubmit();">✓ Submit Test</button></div>';
+    $('drawer').innerHTML = html;
+    $('overlay').classList.add('show');
+    $('drawer').classList.add('show');
+  }
+  function legendItem(lbl, cnt, bg, col) {
+    return '<div class="li"><span class="cnt" style="background:' + bg + ';color:' + col + '">' + cnt + '</span><div class="lbl">' + lbl + '</div></div>';
+  }
+  function closePalette() {
+    $('overlay').classList.remove('show');
+    $('drawer').classList.remove('show');
+  }
+
+  /* ── SUBMIT ── */
+  function confirmSubmit() {
+    var ans = Object.keys(S.answers).length;
+    if (confirm('You answered ' + ans + ' of ' + totalQs() + ' questions. Submit the test now?')) {
+      doSubmit();
+    }
+  }
+
+  function doSubmit() {
+    if (S.submitting) return;
+    S.submitting = true;
+    if (S.timerId) { clearInterval(S.timerId); S.timerId = null; }
+    recordTime();
+    S.phase = 'submitting';
+    hide('secbar'); hide('botbar'); hide('app'); 
+    $('loading-title').textContent = 'Submitting & Grading Test…';
+    $('loading-sub').textContent = 'Calculating score, cut-off and rank';
+    show('v-loading');
+
+    var timeSpent = Math.max(0, Math.min(S.totalSeconds, S.totalSeconds - S.timeLeft));
+    var allAnswer = [], allNotAnswer = [];
+    S.sections.forEach(function (sec) {
+      sec.questions.forEach(function (q) {
+        var a = S.answers[q.qid];
+        if (a && a.optionNum > 0) {
+          allAnswer.push({ q_id: q.qid, q_ans: String(a.optionNum), q_time: a.timeSpent, sec_id: q.sec_id, topic_id: q.topic_id, answer_type: q.answer_type, unique_id: a.uniqueId });
+        } else {
+          allNotAnswer.push({ q_id: q.qid, q_time: S.unansTimes[q.qid] || 0, sec_id: q.sec_id, answer_type: q.answer_type });
+        }
+      });
+    });
+
+    bridge('submit', {
+      timeSpent: timeSpent,
+      totalQuestions: totalQs(),
+      allSections: S.sections.map(function (s) { return s.section_name; }),
+      allAnswerData: allAnswer,
+      allNotAnswerData: allNotAnswer,
+      allMarkedData: Object.keys(S.marked),
+      answersMap: S.answers
+    }).then(function (res) {
+      S.submitting = false;
+      if (!res || res.success !== true) {
+        hide('v-loading'); show('app');
+        alert((res && res.error) || 'Submission failed.');
+        S.phase = 'taking'; startTimer(); renderTaking();
+        return;
+      }
+      S.attemptNo = res.attemptNo || 1;
+      if (res.result && res.result.summary) {
+        S.result = res.result;
+        hide('v-loading'); show('app');
+        renderResult();
+      } else {
+        hide('v-loading'); show('app');
+        $('appbar').innerHTML = '<div class="title"><h1>Submitted</h1></div>';
+        $('scroll').innerHTML = '<div class="center-col">Submitted, but scorecard is still processing.</div>';
+        hide('secbar'); hide('botbar');
+      }
+    });
+  }
+
+  /* ── RESULT PHASE ── */
+  function renderResult() {
+    S.phase = 'result';
+    hide('v-loading'); show('app'); hide('secbar'); hide('botbar');
+    var r = S.result, sum = r.summary;
+    $('appbar').innerHTML =
+      '<button class="iconbtn" onclick="TR.close()">✕</button>' +
+      '<div class="title"><h1>Test Results</h1><p>' + esc(cfgName()) + ' • Attempt #' + S.attemptNo + '</p></div>' +
+      '<div class="actbtns">' +
+      (window.__TR_CONFIG__.reviewMode ? '' : '<button class="ghostbtn" onclick="TR.reattempt()">↻</button>') +
+      '<button class="ghostbtn" id="solbtn" onclick="TR.loadSolutions()">Solutions</button></div>';
+
+    var cutoff = parseFloat(sum.overallCutoff || '0') || 0;
+    var cleared = cutoff > 0 && (sum.totalMarksObtained || 0) >= cutoff;
+    var html = '<div class="metrics">' +
+      metric('Score', (num(sum.totalMarksObtained).toFixed(1)) + ' / ' + Math.round(num(sum.totalMaxMarks)), 'var(--accent)', 'rgba(203,48,122,0.12)') +
+      metric('Accuracy', num(sum.accuracy).toFixed(1) + '%', 'var(--blue)', 'rgba(59,130,246,0.12)') +
+      metric('All India Rank', sum.userRank != null ? '#' + sum.userRank : '—', 'var(--purple)', 'rgba(168,85,247,0.12)') +
+      metric('Percentile', sum.percentile != null ? sum.percentile + '%' : '—', 'var(--green)', 'rgba(34,197,94,0.12)') +
+      '</div>';
+
+    if (cutoff > 0) {
+      html += '<div class="cutoff ' + (cleared ? 'pass' : 'fail') + '">' +
+        '<span style="font-size:24px">' + (cleared ? '✅' : '❌') + '</span>' +
+        '<div style="flex:1"><div style="font-weight:700;color:' + (cleared ? 'var(--green)' : 'var(--red)') + '">' +
+        (cleared ? 'Cut-off Cleared!' : 'Below Cut-off') + '</div>' +
+        '<div style="font-size:11px;color:var(--txt2)">Expected Cut-off: ' + cutoff + ' • Your Score: ' + num(sum.totalMarksObtained).toFixed(1) + '</div></div>' +
+        (sum.topperScore != null ? '<div style="text-align:right"><div style="color:var(--amber);font-weight:700">' + sum.topperScore + '</div><div style="font-size:10px;color:var(--txt2)">Topper</div></div>' : '') +
+        '</div>';
+    }
+
+    html += '<div class="rowcard"><h4>Attempt Summary</h4><div class="summary">' +
+      sumItem('Correct', sum.totalCorrect, 'var(--green)') +
+      sumItem('Wrong', sum.totalWrong, 'var(--red)') +
+      sumItem('Attempted', sum.totalAttempted, 'var(--blue)') +
+      sumItem('Skipped', sum.totalUnattempted, 'var(--txt2)') +
+      sumItem('Negative', '-' + num(sum.totalNegativeMarks).toFixed(1), 'var(--amber)') +
+      '</div></div>';
+
+    if (r.sections && r.sections.length) {
+      html += '<div class="sectitle">Section-wise Analysis</div>';
+      r.sections.forEach(function (sec) {
+        var pct = num(sec.marks) > 0 ? Math.max(0, Math.min(1, num(sec.marks_obtained) / num(sec.marks))) : 0;
+        html += '<div class="secrow"><div class="top"><b>' + esc(sec.section_name) + '</b>' +
+          '<span style="color:var(--accent);font-weight:700">' + num(sec.marks_obtained).toFixed(1) + ' / ' + Math.round(num(sec.marks)) + '</span></div>' +
+          '<div style="font-size:11px;color:var(--txt2);margin-top:4px">' + (sec.correct_answers || 0) + ' Correct • ' + (sec.wrong_answers || 0) + ' Wrong • ' + num(sec.accuracy).toFixed(1) + '% Accuracy</div>' +
+          '<div class="bar"><i style="width:' + (pct * 100) + '%"></i></div></div>';
+      });
+    }
+
+    var strong = r.strong || [], weak = r.weak || [];
+    if (strong.length || weak.length) {
+      html += '<div class="topics">';
+      if (strong.length) {
+        html += '<div class="tcol s"><h5 style="color:var(--green)">Strong Topics</h5>';
+        strong.forEach(function (t) { html += '<div>• ' + esc(t.topic_name) + ' (' + t.percentage + '%)</div>'; });
+        html += '</div>';
+      }
+      if (weak.length) {
+        html += '<div class="tcol w"><h5 style="color:var(--red)">Weak Topics</h5>';
+        weak.forEach(function (t) { html += '<div>• ' + esc(t.topic_name) + ' (' + t.percentage + '%)</div>'; });
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+
+    if (r.toppers && r.toppers.length) {
+      html += '<div class="sectitle">Toppers Leaderboard</div>';
+      r.toppers.slice(0, 5).forEach(function (t) {
+        var c = t.rank === 1 ? 'var(--amber)' : (t.rank === 2 ? '#9CA3AF' : '#B45309');
+        html += '<div class="topper"><span class="rk" style="background:' + c + '">#' + t.rank + '</span>' +
+          '<span style="flex:1;font-weight:600">' + esc(t.name) + '</span>' +
+          '<span style="color:var(--accent);font-weight:700">' + t.total_obtained + ' / ' + t.total_marks + '</span></div>';
+      });
+    }
+    html += '<div style="height:20px"></div>';
+    $('scroll').innerHTML = html;
+    $('scroll').scrollTop = 0;
+  }
+  function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function metric(l, v, col, bg) {
+    return '<div class="metric" style="background:' + bg + ';border:1px solid ' + col + '33"><div class="v" style="color:' + col + '">' + v + '</div><div class="l">' + l + '</div></div>';
+  }
+  function sumItem(l, v, col) {
+    return '<div><div class="v" style="color:' + col + '">' + (v == null ? 0 : v) + '</div><div class="l">' + l + '</div></div>';
+  }
+
+  function reattempt() {
+    S.answers = {}; S.marked = {}; S.visited = {}; S.unansTimes = {};
+    S.secIdx = 0; S.qIdx = 0; S.timeLeft = S.totalSeconds;
+    S.result = null;
+    startTest();
+  }
+
+  /* ── SOLUTIONS PHASE ── */
+  function loadSolutions() {
+    if (S.loadingSol) return;
+    S.loadingSol = true;
+    var btn = $('solbtn'); if (btn) btn.textContent = '…';
+    bridge('fetchSolutions', { lang: S.lang, attempt: S.attemptNo }).then(function (res) {
+      S.loadingSol = false;
+      if (btn) btn.textContent = 'Solutions';
+      var secs = (res && res.sections) || [];
+      if (!secs.length) { alert('Solutions are not available yet.'); return; }
+      S.solSections = secs; S.solSecIdx = 0; S.solQIdx = 0;
+      renderSolutions();
+    });
+  }
+
+  function backToResult() { renderResult(); }
+
+  function renderSolutions() {
+    S.phase = 'solutions';
+    show('app'); show('secbar'); show('botbar');
+    var solBi = S.solSections.some(function (s) { return s.is_bi_langual; });
+    var langBtn = solBi ? '<button class="langbtn" onclick="TR.toggleLang()">' + (S.lang === 'en' ? 'हिंदी' : 'ENG') + '</button>' : '';
+    var sec = S.solSections[S.solSecIdx];
+    $('appbar').innerHTML =
+      '<button class="iconbtn" onclick="TR.backToResult()">‹</button>' +
+      '<div class="title"><h1>Solutions Review</h1><p>' + esc(sec.section_name) + ' • Q' + (S.solQIdx + 1) + '/' + sec.questions.length + '</p></div>' +
+      langBtn;
+
+    var chips = '';
+    S.solSections.forEach(function (s, i) {
+      chips += '<div class="chip' + (i === S.solSecIdx ? ' active' : '') + '" onclick="TR.solGotoSec(' + i + ')">' + esc(s.section_name) + '</div>';
+    });
+    $('secbar').innerHTML = chips;
+
+    var q = sec.questions[S.solQIdx];
+    var html = '';
+    var comp = compHtml(q);
+    if (comp) html += '<div class="passage">' + comp + '</div>';
+
+    var uAns = q.user_answer;
+    var badge = '';
+    if (uAns == null || uAns === '' || uAns === '0') badge = '<span class="badge skip">Not Attempted</span>';
+    else if (String(uAns) === String(q.correct_answer)) badge = '<span class="badge ok">Correct</span>';
+    else badge = '<span class="badge no">Incorrect</span>';
+
+    html += '<div class="qcard">' + badge + '<div class="qbody">' + qHtml(q) + '</div>';
+    var im = qImg(q);
+    if (im) html += '<div class="qimg"><img src="' + esc(im) + '"></div>';
+    html += '</div><div class="opts">';
+    q.options.forEach(function (o) {
+      var isCorrect = String(o.num) === String(q.correct_answer);
+      var isUser = String(uAns) === String(o.num);
+      var cls = 'opt';
+      var mark = '';
+      if (isCorrect) { cls += ' correct'; mark = '<span class="mark">✅</span>'; }
+      else if (isUser) { cls += ' wrong'; mark = '<span class="mark">❌</span>'; }
+      html += '<div class="' + cls + '"><span class="key">' + letter(o.num) + '</span>' +
+        '<div class="otxt">' + optHtml(o) + (optImg(o) ? '<div class="qimg"><img src="' + esc(optImg(o)) + '" style="max-height:60px"></div>' : '') + '</div>' + mark + '</div>';
+    });
+    html += '</div>';
+
+    var sol = (S.lang === 'hi' && q.solution_hi) ? q.solution_hi : (q.solution_en || '');
+    if (sol) html += '<div class="expl"><div class="lbl">EXPLANATION</div><div>' + sol + '</div></div>';
+    html += '<div style="height:12px"></div>';
+    $('scroll').innerHTML = html;
+    $('scroll').scrollTop = 0;
+
+    var atFirst = S.solSecIdx === 0 && S.solQIdx === 0;
+    var lastSec = S.solSections[S.solSections.length - 1];
+    var atLast = S.solSecIdx === S.solSections.length - 1 && S.solQIdx === lastSec.questions.length - 1;
+    $('botbar').innerHTML =
+      '<button class="primary" style="background:rgba(255,255,255,0.08)" ' + (atFirst ? 'disabled' : '') + ' onclick="TR.solPrev()">‹ Previous</button>' +
+      '<span class="spacer"></span>' +
+      '<button class="primary" ' + (atLast ? 'disabled' : '') + ' onclick="TR.solNext()">Next ›</button>';
+    typeset($('scroll'));
+  }
+  function solGotoSec(i) { S.solSecIdx = i; S.solQIdx = 0; renderSolutions(); }
+  function solNext() {
+    var sec = S.solSections[S.solSecIdx];
+    if (S.solQIdx < sec.questions.length - 1) { S.solQIdx++; }
+    else if (S.solSecIdx < S.solSections.length - 1) { S.solSecIdx++; S.solQIdx = 0; }
+    renderSolutions();
+  }
+  function solPrev() {
+    if (S.solQIdx > 0) { S.solQIdx--; }
+    else if (S.solSecIdx > 0) { S.solSecIdx--; S.solQIdx = S.solSections[S.solSecIdx].questions.length - 1; }
+    renderSolutions();
+  }
+
+  return {
+    boot: boot, close: function () { bridge('close'); },
+    selectOpt: selectOpt, clearAns: clearAns, toggleReview: toggleReview,
+    next: next, prev: prev, goto: goto, gotoSec: gotoSec,
+    openPalette: openPalette, closePalette: closePalette,
+    toggleLang: toggleLang, startTest: startTest,
+    confirmSubmit: confirmSubmit, doSubmit: doSubmit,
+    reattempt: reattempt, loadSolutions: loadSolutions,
+    backToResult: backToResult, solNext: solNext, solPrev: solPrev, solGotoSec: solGotoSec
+  };
+})();
+
+window.addEventListener('load', function () { TR.boot(); });
+</script>
+</body>
+</html>

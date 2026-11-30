@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>RWA Player</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.3.5/shaka-player.compiled.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+        #video {
+            width: 100%; height: 100%; background: #000;
+            object-fit: contain; display: block;
+        }
+        #loader {
+            position: fixed; inset: 0; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 14px;
+            background: #000; color: #cbd5e1; font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+            transition: opacity .4s ease; z-index: 10;
+        }
+        #loader.done { opacity: 0; pointer-events: none; }
+        .spin {
+            width: 42px; height: 42px; border-radius: 50%;
+            border: 3px solid rgba(255,255,255,.15); border-top-color: #10B981;
+            animation: rot 1s linear infinite;
+        }
+        @keyframes rot { to { transform: rotate(360deg); } }
+        #err {
+            position: fixed; inset: 0; display: none; flex-direction: column;
+            align-items: center; justify-content: center; gap: 12px; padding: 24px;
+            background: #000; color: #fca5a5; text-align: center; z-index: 20;
+            font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+        }
+        #err .big { font-size: 40px; }
+        #err .msg { color: #94a3b8; font-size: 14px; max-width: 320px; }
+        #step { font-size: 13px; color: #64748b; }
+    </style>
+</head>
+
+<body>
+    <video id="video" controls playsinline preload="auto" crossorigin="anonymous"></video>
+
+    <div id="loader">
+        <div class="spin"></div>
+        <div id="step">Loading player…</div>
+    </div>
+    <div id="err">
+        <div class="big">⚠️</div>
+        <div style="font-size:16px;color:#e2e8f0;font-weight:600;">Playback Error</div>
+        <div class="msg" id="err-msg">Could not load the video.</div>
+    </div>
+
+    <script>
+        (function () {
+            var cfg = window.__PLAYER_CONFIG__ || {};
+            var u = new URLSearchParams(window.location.search);
+            var src = cfg.src || cfg.videoUrl || cfg.url || u.get('src') || u.get('videoUrl') || u.get('url') || '';
+            var drmKey = cfg.drmKey || u.get('drmKey') || '';   // "kidHex:keyHex"
+            var startTime = parseFloat(cfg.startTime || u.get('startTime') || '0') || 0;
+            var apiBase = cfg.apiBase || u.get('apiBase') || window.location.origin;
+            var localApiBase = cfg.localApiBase || u.get('localApiBase') || apiBase;
+
+            // If already wrapped in a remote proxy (e.g. Koyeb /hls?url=...), unwrap the inner stream URL
+            if (src.indexOf('/hls?') > -1 || src.indexOf('/proxy?') > -1 || src.indexOf('/video-proxy?') > -1) {
+                var match = src.match(/[?&]url=([^&]+)/);
+                if (match && match[1]) {
+                    src = decodeURIComponent(match[1]);
+                }
+            }
+
+            // Smart Stream Routing: RWA referer proxying vs Direct CDN vs Cache keys
+            var isRwa = src.indexOf('transcoded-videos') > -1 || src.indexOf('rozgar-data') > -1 || src.indexOf('rwa') > -1;
+            var isProtected = src.indexOf('akamai.net.in') > -1 || src.indexOf('winnersinstitute.in') > -1 || src.indexOf('gyanbinduonline.com') > -1 || src.indexOf('hranker.com') > -1 || src.indexOf('selectionway') > -1;
+            if (isRwa || isProtected) {
+                var ref = isRwa ? 'https://rwa-web.classx.co.in/' : (src.indexOf('winnersinstitute.in') > -1 ? 'https://live.winnersinstitute.in' : (src.indexOf('hranker.com') > -1 || src.indexOf('selectionway') > -1 ? 'https://www.selectionway.com/' : 'https://appx-play.akamai.net.in'));
+                src = localApiBase + '/hls?url=' + encodeURIComponent(src) + '&referer=' + encodeURIComponent(ref);
+            }
+
+            var video = document.getElementById('video');
+            var loader = document.getElementById('loader');
+            var errBox = document.getElementById('err');
+            var stepEl = document.getElementById('step');
+
+            function step(m) { try { stepEl.textContent = m; } catch (e) {} }
+            function hideLoader() { loader.classList.add('done'); setTimeout(function () { loader.style.display = 'none'; }, 450); }
+            video.addEventListener('canplay', hideLoader, { once: true });
+            video.addEventListener('playing', hideLoader, { once: true });
+            video.addEventListener('loadeddata', hideLoader, { once: true });
+            function showErr(m) {
+                loader.classList.add('done');
+                errBox.style.display = 'flex';
+                document.getElementById('err-msg').textContent = m || 'Could not load the video.';
+            }
+
+            // Parse "kidHex:keyHex" → { kidHex: keyHex } for ClearKey.
+            function parseClearKeys(s) {
+                var out = {};
+                if (!s || s.indexOf(':') < 0) return out;
+                var parts = s.split(':');
+                var kid = (parts[0] || '').trim();
+                var key = (parts[1] || '').trim();
+                if (kid && key) out[kid] = key;
+                return out;
+            }
+
+            function isHls(url) {
+                var l = (url || '').toLowerCase();
+                return l.indexOf('.m3u8') > -1 || l.indexOf('/hls?') > -1 || l.indexOf('/hls/') > -1 || l.indexOf('mpegurl') > -1;
+            }
+            function isDash(url) {
+                var l = (url || '').toLowerCase();
+                return l.indexOf('.mpd') > -1 || l.indexOf('dash') > -1;
+            }
+
+            function seekStart() {
+                if (startTime > 0) {
+                    var done = false;
+                    video.addEventListener('loadedmetadata', function () {
+                        if (done) return; done = true;
+                        try { video.currentTime = startTime; } catch (e) {}
+                    }, { once: true });
+                }
+            }
+
+            function autoplay() {
+                video.muted = true;
+                var p = video.play();
+                if (p && p.then) p.then(function () { setTimeout(function () { video.muted = false; }, 400); }).catch(function () {});
+            }
+
+            if (!src) { showErr('No video source provided.'); return; }
+
+            var clearKeys = parseClearKeys(drmKey);
+            var hasDrm = Object.keys(clearKeys).length > 0;
+
+            seekStart();
+
+            // ── ClearKey (or DASH) → Shaka. Shaka handles ClearKey for both
+            //    HLS and DASH robustly. ────────────────────────────────────────
+            if (hasDrm || isDash(src)) {
+                step('Loading secure stream…');
+                shaka.polyfill.installAll();
+                if (!shaka.Player.isBrowserSupported()) { showErr('This device cannot play the protected stream.'); return; }
+                var player = new shaka.Player();
+                player.attach(video).then(function () {
+                    if (hasDrm) {
+                        player.configure({ drm: { clearKeys: clearKeys } });
+                    }
+                    player.configure({
+                        streaming: {
+                            bufferingGoal: 45,
+                            rebufferingGoal: 6,
+                            bufferBehind: 30,
+                            retryParameters: {
+                                maxAttempts: 5,
+                                baseDelay: 1000,
+                                backoffFactor: 2,
+                                fuzzFactor: 0.5,
+                                timeout: 10000,
+                            }
+                        },
+                        abr: {
+                            enabled: true,
+                            defaultBandwidthEstimate: 400000,
+                        }
+                    });
+                    player.addEventListener('error', function (e) {
+                        var d = e && e.detail;
+                        showErr('Playback error (' + (d && d.code ? d.code : 'unknown') + ').');
+                    });
+                    return player.load(src);
+                }).then(function () { hideLoader(); autoplay(); })
+                    .catch(function (err) { showErr('Failed to load stream: ' + (err && (err.message || err.code) || 'error')); });
+                return;
+            }
+
+            // ── Plain HLS → hls.js (best ABR / quality). ────────────────────────
+            if (isHls(src)) {
+                step('Loading stream…');
+                if (window.Hls && Hls.isSupported()) {
+                    var hls = new Hls({
+                        maxBufferLength: 45, maxMaxBufferLength: 90,
+                        maxBufferSize: 80 * 1024 * 1024, maxBufferHole: 0.5,
+                        enableWorker: false, lowLatencyMode: false,
+                        nudgeMaxRetries: 10, nudgeDelay: 0.1,
+                        abrEwmaDefaultEstimate: 400000,
+                        fragLoadingMaxRetry: 10, manifestLoadingMaxRetry: 8, levelLoadingMaxRetry: 8,
+                        fragLoadingTimeOut: 30000, manifestLoadingTimeOut: 30000, levelLoadingTimeOut: 30000,
+                    });
+                    hls.loadSource(src);
+                    hls.attachMedia(video);
+                    hls.on(Hls.Events.MANIFEST_PARSED, function () { hideLoader(); autoplay(); });
+                    hls.on(Hls.Events.ERROR, function (_e, data) {
+                        if (!data || !data.fatal) return;
+                        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(); } catch (e) {} }
+                        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); } catch (e) {} }
+                        else { showErr('Unable to load the stream.'); }
+                    });
+                } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    video.src = src;
+                    video.addEventListener('loadedmetadata', function () { hideLoader(); autoplay(); }, { once: true });
+                    video.addEventListener('error', function () { showErr('Unable to load the stream.'); });
+                } else {
+                    showErr('HLS playback is not supported on this device.');
+                }
+                return;
+            }
+
+            // ── Plain progressive (mp4 / mkv / webm). ───────────────────────────
+            step('Loading video…');
+            video.src = src;
+            video.addEventListener('loadedmetadata', function () { hideLoader(); autoplay(); }, { once: true });
+            video.addEventListener('error', function () { showErr('Unable to load the video.'); });
+        })();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>AppX Result Engine</title>
+<style>
+  :root {
+    --bg: #000000;
+    --card: #09090B;
+    --line: rgba(255,255,255,0.08);
+    --txt: #FFFFFF;
+    --txt2: rgba(255,255,255,0.66);
+    --txt3: rgba(255,255,255,0.40);
+    --accent: #22C55E;
+    --accent-soft: rgba(34,197,94,0.14);
+    --red: #F43F5E;
+    --amber: #F59E0B;
+    --ai: #A855F7;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* Disable text selection so a tap toggles solutions/AI instead of selecting
+     text (a selection highlight over white text looked blank). */
+  html, body, .opt, .qhtml, .ohtml, .sol, .toggle, .qcard {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  ::selection { background: transparent; }
+  ::-moz-selection { background: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--txt);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    font-size: 15px; line-height: 1.5; overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .hidden { display: none !important; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); border-top-color: currentColor; animation: sp 0.8s linear infinite; display: inline-block; vertical-align: middle; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  /* App bar */
+  .appbar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #16181C; border-bottom: 1px solid var(--line); flex-shrink: 0; padding-top: max(10px, env(safe-area-inset-top)); }
+  .appbar .iconbtn { background: transparent; border: none; color: var(--txt); font-size: 20px; padding: 6px; cursor: pointer; }
+  .appbar .title { flex: 1; min-width: 0; }
+  .appbar .title h1 { font-size: 15px; font-weight: 700; margin: 0; }
+  .appbar .title p { font-size: 11px; color: var(--txt2); margin: 1px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Scorecard */
+  .score { background: rgba(30,30,35,0.5); padding: 16px; flex-shrink: 0; }
+  .score .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .score .big { font-size: 32px; font-weight: 900; color: var(--accent); line-height: 1; }
+  .score .lbl { font-size: 10px; color: var(--txt2); font-weight: 700; letter-spacing: 1.1px; }
+  .score .sub { font-size: 11px; color: var(--txt2); }
+  .metrics { display: flex; gap: 12px; }
+  .metric { text-align: center; background: #16181C; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .metric .mv { font-size: 13px; font-weight: 700; }
+  .metric .ml { font-size: 9px; color: var(--txt2); font-weight: 700; }
+  .chips { display: flex; gap: 8px; margin-top: 16px; }
+  .cchip { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 6px; }
+  /* Controls */
+  .controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--card); padding: 10px 14px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  select.filter { background: #16181C; color: #fff; border: 1px solid #333; border-radius: 6px; padding: 6px 8px; font-size: 12px; font-weight: 700; }
+  .langtabs { display: flex; background: #16181C; border: 1px solid #333; border-radius: 6px; padding: 2px; }
+  .langtabs button { border: none; background: transparent; color: var(--txt2); font-size: 10px; font-weight: 700; padding: 4px 9px; border-radius: 4px; cursor: pointer; }
+  .langtabs button.on { background: var(--accent); color: #000; }
+  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; }
+  /* Question card */
+  .qcard { background: var(--card); border: 1px solid #1c1c1f; border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+  .qcard .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .qtag { font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px; margin-right: 8px; }
+  .qtag.q { background: var(--accent-soft); color: var(--accent); }
+  .qhtml, .ohtml { overflow-x: auto; }
+  /* Strip any background from text elements (spans/ps/divs copy-pasted from Word)
+     so white text is never rendered on top of a white background. */
+  .qhtml *:not(img), .ohtml *:not(img), .sol *:not(img) {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  /* Dark-stroke math/diagram images on white so they show on the black theme. */
+  .qhtml img, .ohtml img, .sol img {
+    max-width: 100%;
+    height: auto;
+    vertical-align: middle;
+    border-radius: 4px;
+    background: #fff !important;
+    padding: 2px;
+    display: inline-block;
+  }
+  .qhtml p, .ohtml p { margin: 0 0 6px; }
+  .qhtml table, .ohtml table, .sol table { border-collapse: collapse; max-width: 100%; }
+  .qhtml td,.qhtml th,.ohtml td,.ohtml th,.sol td,.sol th { border: 1px solid #444; padding: 4px 6px; }
+  .opts { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 12px; border: 1.2px solid #1c1c1f; }
+  .opt.correct { border-color: rgba(34,197,94,0.8); background: rgba(34,197,94,0.06); }
+  .opt.wrong { border-color: rgba(244,63,94,0.8); background: rgba(244,63,94,0.06); }
+  .opt .key { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; background: #2a2a2e; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; }
+  .opt.correct .key { background: var(--accent); color: #000; }
+  .opt.wrong .key { background: var(--red); color: #000; }
+  .opt .obody { flex: 1; min-width: 0; }
+  .opt .obody.cg { color: #86efac; } .opt .obody.cr { color: #fda4af; }
+  .opt .trail { flex-shrink: 0; font-size: 16px; }
+  .oimg img { max-height: 120px; margin-top: 6px; }
+  /* Solution / AI */
+  .toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; cursor: pointer; padding: 6px 0; }
+  .toggle.sol { color: var(--accent); }
+  .toggle.ai { color: var(--ai); }
+  .sol { background: rgba(34,197,94,0.04); border: 1px solid rgba(34,197,94,0.15); border-radius: 10px; padding: 12px; margin-top: 8px; color: var(--txt2); }
+  .aibox { background: rgba(168,85,247,0.05); border: 1px solid rgba(168,85,247,0.2); border-radius: 10px; padding: 12px; margin-top: 4px; color: var(--txt2); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+  .metatag { font-size: 10px; color: var(--txt2); background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 4px 8px; }
+  .aibtn { background: rgba(168,85,247,0.12); color: var(--ai); border: none; border-radius: 8px; padding: 8px 12px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .ainote { background: rgba(30,30,35,0.4); border: 1px solid rgba(88,28,135,0.2); border-radius: 12px; padding: 12px; text-align: center; font-size: 11px; color: var(--txt2); }
+  .airow { display: flex; align-items: center; gap: 8px; }
+  .solvid a { color: #7dd3fc; font-size: 11px; word-break: break-all; }
+  .MathJax_Display { margin: 4px 0 !important; }
+  mjx-container { max-width: 100%; }
+</style>
+</head>
+<body>
+<div id="appbar" class="appbar"></div>
+<div id="score" class="score"></div>
+<div id="controls" class="controls"></div>
+<div id="scroll" class="scroll"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.4/MathJax.js?config=TeX-AMS_HTML"></script>
+<script>
+if (window.MathJax) {
+  MathJax.Hub && MathJax.Hub.Config({
+    tex2jax: { inlineMath: [['$','$'],['\\(','\\)']], displayMath: [['$$','$$'],['\\[','\\]']],
+      processEscapes: true, processEnvironments: true,
+      skipTags: ['script','noscript','style','textarea','pre','code'] },
+    "HTML-CSS": { scale: 100, showMathMenu: false, imageFont: null },
+    showMathMenu: false, messageStyle: "none"
+  });
+}
+function typeset(el){ try{ if(window.MathJax&&MathJax.Hub) MathJax.Hub.Queue(["Typeset",MathJax.Hub,el]); }catch(e){} }
+
+var RES = (function () {
+  var S = { cfg:{}, questions:[], answers:{}, lang:'hindi', filter:'all',
+            expandedSol:{}, expandedAi:{}, aiStatus:'not_requested', aiText:{}, aiGenerating:{}, requesting:false };
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return (s==null?'':String(s)); }
+  function bridge(name, arg){ try{ if(window.flutter_inappwebview) return window.flutter_inappwebview.callHandler(name, arg||{}); }catch(e){} return Promise.resolve(null); }
+
+  function sanitize(html){
+    if(!html) return '';
+    var o=html;
+    o=o.replace(/<style[^>]*>[\s\S]*?<\/style\s*>/gi,'');
+    o=o.replace(/<script[^>]*>[\s\S]*?<\/script\s*>/gi,'');
+    o=o.replace(/<link[^>]*\/?>/gi,'').replace(/<meta[^>]*\/?>/gi,'');
+    o=o.replace(/@font-face\s*\{[^}]*\}/gi,'');
+    o=o.replace(/on\w+\s*=\s*"[^"]*"/gi,'').replace(/on\w+\s*=\s*'[^']*'/gi,'');
+    o=o.replace(/font-family\s*:\s*[^;"']*;?/gi,'');
+    o=o.replace(/background(-color)?\s*:\s*[^;"']*;?/gi,'');
+    return o;
+  }
+  function hasHindi(s){ return /[\u0900-\u097F]/.test(s); }
+  function hasEnglish(s){ return /[a-zA-Z]{3,}/.test(s.replace(/<[^>]*>/g,'').replace(/&[a-z]+;/g,'')); }
+  function pickLang(html){
+    if(S.lang==='both') return html;
+    if(!hasHindi(html)||!hasEnglish(html)) return html;
+    var blocks=html.split(/(?=<p[ >])|<br\s*\/?>\s*<br\s*\/?>/i);
+    if(blocks.length<2) blocks=html.split(/<br\s*\/?>/i);
+    var keep=[];
+    for(var i=0;i<blocks.length;i++){
+      var b=blocks[i], plain=b.replace(/<[^>]*>/g,'').replace(/&[a-z]+;/gi,' ').trim();
+      if(!plain){ keep.push(b); continue; }
+      var h=hasHindi(plain), e=hasEnglish(plain);
+      if(h&&!e){ if(S.lang==='hindi') keep.push(b); }
+      else if(e&&!h){ if(S.lang==='english') keep.push(b); }
+      else keep.push(b);
+    }
+    var out=keep.join(''); return out.trim()?out:html;
+  }
+  function anyBilingual(){
+    return S.questions.some(function(q){
+      var blob=[q.question,q.option_1,q.option_2,q.option_3,q.option_4].join(' ');
+      return hasHindi(blob)&&hasEnglish(blob);
+    });
+  }
+  function letter(n){ return String.fromCharCode(64+n); }
+  function fmtTime(sec){ sec=Math.max(0,sec); var m=Math.floor(sec/60), s=sec%60; return m+':'+String(s).padStart(2,'0'); }
+
+  function boot(){
+    var cfg = window.__RES_CONFIG__ || {};
+    S.cfg = cfg;
+    S.questions = cfg.questions || [];
+    S.answers = cfg.answers || {};
+    S.aiStatus = cfg.aiStatus || 'not_requested';
+    S.aiText = cfg.aiExplanations || {};
+    renderBar(); renderScore(); renderControls(); renderList();
+  }
+
+  function renderBar(){
+    $('appbar').innerHTML =
+      '<button class="iconbtn" onclick="RES.close()">‹</button>' +
+      '<div class="title"><h1>Test Results</h1><p>' + esc(S.cfg.title||'Mock Test') + '</p></div>' +
+      '<button class="iconbtn" title="Retake" onclick="RES.retake()">↻</button>';
+  }
+
+  function renderScore(){
+    var c=S.cfg;
+    var html = '<div class="top"><div>' +
+      '<div class="lbl">MARKS OBTAINED</div>' +
+      '<div class="big">' + esc(c.obtainedMarks) + '</div>' +
+      '<div class="sub">out of ' + esc(c.maxMarks) + '</div></div>' +
+      '<div class="metrics">' +
+        '<div class="metric"><div class="ml">ACCURACY</div><div class="mv">' + esc(c.accuracy) + '%</div></div>' +
+        '<div class="metric"><div class="ml">TIME</div><div class="mv">' + fmtTime(c.timeTaken||0) + '</div></div>' +
+      '</div></div>' +
+      '<div class="chips">' +
+        chip('#22C55E', (c.correct||0)+' Correct') +
+        chip('#F43F5E', (c.incorrect||0)+' Wrong') +
+        chip('#9CA3AF', (c.unattempted||0)+' Skipped') +
+      '</div>';
+    $('score').innerHTML = html;
+  }
+  function chip(color, text){
+    return '<span class="cchip" style="color:'+color+';background:'+color+'22;border:1px solid '+color+'55">'+text+'</span>';
+  }
+
+  function renderControls(){
+    var opts=[['all','All Questions'],['correct','Correct Answers'],['incorrect','Wrong Answers'],['unattempted','Skipped']];
+    var sel='<select class="filter" onchange="RES.setFilter(this.value)">';
+    opts.forEach(function(o){ sel+='<option value="'+o[0]+'"'+(S.filter===o[0]?' selected':'')+'>'+o[1]+'</option>'; });
+    sel+='</select>';
+    var lang='';
+    if(anyBilingual()){
+      lang='<div class="langtabs">'+lbtn('Eng','english')+lbtn('Hnd','hindi')+lbtn('Both','both')+'</div>';
+    }
+    $('controls').innerHTML = sel + lang;
+  }
+  function lbtn(label,code){ return '<button class="'+(S.lang===code?'on':'')+'" onclick="RES.setLang(\''+code+'\')">'+label+'</button>'; }
+  function setFilter(v){ S.filter=v; renderList(); }
+  function setLang(v){ S.lang=v; renderControls(); renderList(); }
+
+  function statusOf(q){
+    var sel=S.answers[q.__id];
+    var answered = sel!=null && sel!=='';
+    var correct = answered && parseInt(sel,10)===q.__correctIndex;
+    return { answered:answered, correct:correct, sel: answered?parseInt(sel,10):null };
+  }
+
+  function renderList(){
+    var html='';
+    S.questions.forEach(function(q, qIdx){
+      var st=statusOf(q);
+      if(S.filter==='correct' && !st.correct) return;
+      if(S.filter==='incorrect' && !(st.answered&&!st.correct)) return;
+      if(S.filter==='unattempted' && st.answered) return;
+
+      var statusLabel = st.answered ? (st.correct?'Correct':'Incorrect') : 'Skipped';
+      var statusColor = st.answered ? (st.correct?'#22C55E':'#F43F5E') : '#9CA3AF';
+      var marksTxt = st.correct ? ('+'+Math.round(q.positive_marks||0)+' Marks')
+                    : (st.answered ? ('-'+Math.round(q.negative_marks||0)+' Marks') : '0 Marks');
+
+      html += '<div class="qcard"><div class="head"><div>' +
+        '<span class="qtag q">Q'+(qIdx+1)+'</span>' +
+        '<span class="qtag" style="background:'+statusColor+'22;color:'+statusColor+'">'+statusLabel+'</span></div>' +
+        '<span style="font-size:11px;font-weight:700;color:'+statusColor+'">'+marksTxt+'</span></div>';
+
+      html += '<div class="qhtml">'+pickLang(sanitize(q.question||''))+'</div>';
+
+      html += '<div class="opts">';
+      q.__options.forEach(function(o,oIdx){
+        var isCorrect = oIdx===q.__correctIndex;
+        var isUser = st.sel===oIdx;
+        var cls='opt', trail='', bodycls='';
+        if(isCorrect){ cls+=' correct'; trail='<span class="trail">✅</span>'; bodycls=' cg'; }
+        else if(isUser){ cls+=' wrong'; trail='<span class="trail">❌</span>'; bodycls=' cr'; }
+        html += '<div class="'+cls+'"><span class="key">'+letter(oIdx+1)+'</span>' +
+          '<div class="obody'+bodycls+'"><div class="ohtml">'+pickLang(sanitize(o.text||''))+'</div>' +
+          (o.image?'<div class="oimg"><img src="'+esc(o.image)+'"></div>':'') +
+          '</div>'+trail+'</div>';
+      });
+      html += '</div>';
+
+      // Solution
+      var hasSol = (q.solution_text&&q.solution_text.trim()) || (q.solution_image_1&&q.solution_image_1.trim()) ||
+                   (q.solution_image_2&&q.solution_image_2.trim()) || (q.solution_video&&q.solution_video.trim());
+      if(hasSol){
+        var solOpen = !!S.expandedSol[q.__id];
+        html += '<div class="toggle sol" onclick="RES.toggleSol(\''+q.__id+'\')">'+(solOpen?'💡 Hide Solution':'💡 View Solution')+'</div>';
+        if(solOpen){
+          html += '<div class="sol">';
+          if(q.solution_text&&q.solution_text.trim()) html += '<div>'+pickLang(sanitize(q.solution_text))+'</div>';
+          if(q.solution_image_1&&q.solution_image_1.trim()) html += '<img src="'+esc(q.solution_image_1)+'" style="margin-top:8px">';
+          if(q.solution_image_2&&q.solution_image_2.trim()) html += '<img src="'+esc(q.solution_image_2)+'" style="margin-top:8px">';
+          if(q.solution_video&&q.solution_video.trim()) html += '<div class="solvid" style="margin-top:8px"><a href="'+esc(q.solution_video)+'">'+esc(q.solution_video)+'</a></div>';
+          html += metaTags(q);
+          html += '</div>';
+        }
+      }
+
+      // AI explanation
+      html += aiSection(q);
+
+      html += '</div>';
+    });
+    if(!html) html='<div style="text-align:center;color:var(--txt2);padding:40px">No questions in this filter.</div>';
+    $('scroll').innerHTML = html;
+    typeset($('scroll'));
+  }
+
+  function metaTags(q){
+    var tags=[];
+    if(q.subject) tags.push('Subject: '+q.subject);
+    if(q.topic) tags.push('Topic: '+q.topic);
+    if(q.concept) tags.push('Concept: '+q.concept);
+    if(q.exam) tags.push('Exam: '+q.exam);
+    if(q.difficulty_level) tags.push('Difficulty: '+q.difficulty_level);
+    if(!tags.length) return '';
+    return '<div class="meta">'+tags.map(function(t){return '<span class="metatag">'+esc(t)+'</span>';}).join('')+'</div>';
+  }
+
+  function aiSection(q){
+    if(S.aiStatus!=='approved'){
+      if(S.aiStatus==='pending') return '<div class="ainote" style="color:var(--amber);margin-top:12px">⏳ AI Explanation access request is pending admin approval.</div>';
+      if(S.aiStatus==='denied') return '<div class="ainote" style="color:var(--red);margin-top:12px">❌ AI Explanation access was disapproved.</div>';
+      return '<div class="ainote" style="margin-top:12px">AI Explanations require access approval.<br><button class="aibtn" style="margin-top:8px" onclick="RES.requestAi()">'+(S.requesting?'<span class="spin"></span> ':'✨ ')+'Request AI Access</button></div>';
+    }
+    var gen=!!S.aiGenerating[q.__id];
+    var text=S.aiText[q.__id];
+    var has=text&&String(text).trim();
+    var open=!!S.expandedAi[q.__id];
+    if(gen) return '<div class="airow" style="margin-top:12px;color:var(--ai)"><span class="spin"></span> Generating AI explanation…</div>';
+    if(!has) return '<div style="margin-top:12px"><button class="aibtn" onclick="RES.genAi(\''+q.__id+'\')">✨ Generate AI Explanation</button></div>';
+    var out='<div style="margin-top:12px" class="airow"><div class="toggle ai" onclick="RES.toggleAi(\''+q.__id+'\')">✨ '+(open?'Hide AI Explanation':'Show AI Explanation')+'</div></div>';
+    if(open) out+='<div class="aibox">'+mdToHtml(String(text))+'</div>';
+    return out;
+  }
+
+  function toggleSol(id){ S.expandedSol[id]=!S.expandedSol[id]; renderList(); }
+  function toggleAi(id){ S.expandedAi[id]=!S.expandedAi[id]; renderList(); }
+
+  function genAi(id){
+    if(S.aiGenerating[id]) return;
+    S.aiGenerating[id]=true; renderList();
+    bridge('generateAi',{questionId:id, force:false}).then(function(res){
+      S.aiGenerating[id]=false;
+      if(res&&res.explanation){ S.aiText[id]=res.explanation; S.expandedAi[id]=true; }
+      else if(res&&res.error){ alert(res.error); }
+      renderList();
+    });
+  }
+  function requestAi(){
+    if(S.requesting) return;
+    S.requesting=true; renderList();
+    bridge('requestAiAccess',{}).then(function(res){
+      S.requesting=false;
+      if(res&&res.status) S.aiStatus=res.status;
+      renderList();
+    });
+  }
+
+  // Math-safe markdown -> HTML (mirrors the Dart _aiMarkdownToHtml).
+  function mdToHtml(input){
+    if(!input.trim()) return input;
+    var math=[];
+    var text=input.replace(/\$\$[\s\S]+?\$\$|\$[^\$\n]+?\$/g,function(m){ math.push(m); return '@@M'+(math.length-1)+'@@'; });
+    text=text.replace(/`([^`]+)`/g,function(m,g){return '<code>'+g+'</code>';});
+    text=text.replace(/\*\*([^*]+)\*\*/g,function(m,g){return '<b>'+g+'</b>';});
+    text=text.replace(/__([^_]+)__/g,function(m,g){return '<b>'+g+'</b>';});
+    var lines=text.split('\n');
+    for(var i=0;i<lines.length;i++){
+      var h=lines[i].match(/^\s{0,3}#{1,6}\s+(.*)$/);
+      if(h){ lines[i]='<b>'+h[1]+'</b>'; continue; }
+      var b=lines[i].match(/^\s{0,3}[-*]\s+(.*)$/);
+      if(b){ lines[i]='• '+b[1]; }
+    }
+    text=lines.join('\n').replace(/\n/g,'<br/>');
+    text=text.replace(/@@M(\d+)@@/g,function(m,i){return math[parseInt(i,10)];});
+    return text;
+  }
+
+  return {
+    boot: boot, close: function(){ bridge('close'); }, retake: function(){ bridge('retake'); },
+    setFilter: setFilter, setLang: setLang, toggleSol: toggleSol,
+    toggleAi: toggleAi, genAi: genAi, requestAi: requestAi
+  };
+})();
+window.addEventListener('load', function(){ RES.boot(); });
+</script>
+</body>
+</html>

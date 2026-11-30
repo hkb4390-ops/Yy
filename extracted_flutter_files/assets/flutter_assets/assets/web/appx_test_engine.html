@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>AppX Test Engine</title>
+<style>
+  :root {
+    --bg: #000000;
+    --card: #16181C;
+    --card2: #101216;
+    --accent: #22C55E;
+    --accent-soft: rgba(34,197,94,0.14);
+    --line: rgba(255,255,255,0.10);
+    --txt: #FFFFFF;
+    --txt2: rgba(255,255,255,0.66);
+    --txt3: rgba(255,255,255,0.40);
+    --red: #F43F5E;
+    --purple: #A855F7;
+    --amber: #F59E0B;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* Disable text selection: tapping an option must register as a click, not a
+     text selection. A selection highlight (white/light) over already-white
+     option text made it look blank, and long-press popped the browser's
+     Translate/Copy menu. Inputs stay selectable via the .selectable escape. */
+  html, body, .opt, .qhtml, .ohtml, .qnum, .qcard {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  /* Even if a stray selection slips through, don't paint a light highlight over
+     the white option text (that made options look like blank white bars). */
+  ::selection { background: transparent; }
+  ::-moz-selection { background: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--txt);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    font-size: 15px; line-height: 1.5; overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .hidden { display: none !important; }
+  .spin { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: sp 0.8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .center-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+  /* App bar */
+  .appbar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #0C0D10; border-bottom: 1px solid var(--line); flex-shrink: 0; padding-top: max(10px, env(safe-area-inset-top)); }
+  .appbar .iconbtn { background: transparent; border: none; color: var(--txt); font-size: 20px; padding: 6px; cursor: pointer; border-radius: 8px; line-height: 1; }
+  .appbar .title { flex: 1; min-width: 0; }
+  .appbar .title h1 { font-size: 14px; font-weight: 700; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .appbar .title p { font-size: 11px; color: var(--txt2); margin: 1px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .submitlink { background: transparent; border: none; color: var(--accent); font-size: 14px; font-weight: 700; cursor: pointer; padding: 6px 8px; }
+  .timer { display: flex; align-items: center; gap: 5px; background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.3); border-radius: 20px; padding: 5px 11px; font-family: ui-monospace, monospace; font-weight: 700; font-size: 13px; color: var(--red); }
+  .marksbar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #0C0D10; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  .mtag { font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 4px; }
+  .mtag.pos { color: var(--accent); background: var(--accent-soft); }
+  .mtag.neg { color: var(--red); background: rgba(244,63,94,0.1); }
+  .langtabs { margin-left: auto; display: flex; background: #000; border-radius: 6px; padding: 2px; }
+  .langtabs button { border: none; background: transparent; color: var(--txt2); font-size: 10px; font-weight: 700; padding: 4px 10px; border-radius: 4px; cursor: pointer; }
+  .langtabs button.on { background: var(--accent); color: #000; }
+  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; }
+  .qnum { display: inline-block; padding: 4px 10px; border-radius: 6px; background: var(--accent-soft); border: 1px solid rgba(34,197,94,0.3); color: var(--accent); font-weight: 700; font-size: 12px; margin-bottom: 12px; }
+  /* Raw HTML content from AppX: render as-is. Images centered on line. */
+  .qhtml, .ohtml { overflow-x: auto; }
+  /* Strip any background from text elements (spans/ps/divs copy-pasted from Word)
+     so white text is never rendered on top of a white background. */
+  .qhtml *:not(img), .ohtml *:not(img) {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  /* Math/diagram images from AppX are usually dark strokes on transparent — put
+     them on white (like the old native renderer) so they're visible on black. */
+  .qhtml img, .ohtml img {
+    max-width: 100%;
+    height: auto;
+    vertical-align: middle;
+    border-radius: 4px;
+    background: #fff !important;
+    padding: 2px;
+    display: inline-block;
+  }
+  .qhtml p, .ohtml p { margin: 0 0 6px; }
+  .qhtml table, .ohtml table { border-collapse: collapse; max-width: 100%; }
+  .qhtml td, .qhtml th, .ohtml td, .ohtml th { border: 1px solid #444; padding: 4px 6px; }
+  .opts { margin-top: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .opt { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.12); cursor: pointer; }
+  .opt.sel { background: var(--accent-soft); border-color: var(--accent); border-width: 1.5px; }
+  .opt .key { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.08); color: var(--txt2); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+  .opt.sel .key { background: var(--accent); color: #000; }
+  .opt .obody { flex: 1; min-width: 0; }
+  .opt .tick { flex-shrink: 0; color: var(--accent); font-size: 20px; opacity: 0; align-self: center; }
+  .opt.sel .tick { opacity: 1; }
+  .oimg { margin-top: 8px; }
+  .oimg img { max-width: 100%; max-height: 180px; border-radius: 8px; }
+  /* Bottom bar */
+  .botbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #0C0D10; border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .obtn { background: transparent; border: 1px solid rgba(255,255,255,0.18); color: var(--txt2); font-size: 12px; padding: 9px 12px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .obtn.marked { color: var(--purple); border-color: var(--purple); }
+  .icononly { background: transparent; border: none; color: var(--red); font-size: 18px; padding: 6px; cursor: pointer; }
+  .spacer { flex: 1; }
+  .navbtn { background: rgba(255,255,255,0.08); border: none; color: var(--txt); font-size: 13px; font-weight: 700; padding: 10px 18px; border-radius: 10px; cursor: pointer; }
+  .navbtn:disabled { opacity: 0.35; }
+  .navbtn.primary { background: var(--accent); color: #000; }
+  /* Palette drawer */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 40; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(86vw, 360px); background: #0C0D10; z-index: 41; transform: translateX(-100%); transition: transform 0.24s ease; display: flex; flex-direction: column; box-shadow: 8px 0 30px rgba(0,0,0,0.5); }
+  .drawer.show { transform: translateX(0); }
+  .drawer .dhead { padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); }
+  .drawer .dhead h2 { font-size: 16px; margin: 0; }
+  .dscroll { flex: 1; overflow-y: auto; padding: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .gcell { aspect-ratio: 1; border-radius: 6px; background: transparent; border: 1px solid #333; color: var(--txt2); font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .gcell.ans { background: #14532D; border-color: var(--accent); color: #fff; }
+  .gcell.marked { background: #4A2A00; border-color: var(--amber); color: #fff; }
+  .gcell.ansmarked { background: #3B0764; border-color: var(--purple); color: #fff; }
+  .gcell.visited { background: rgba(244,63,94,0.25); border-color: var(--red); color: #fff; }
+  .gcell.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; border-top: 1px solid var(--line); }
+  .legend .li { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--txt2); }
+  .legend .sw { width: 10px; height: 10px; border-radius: 2px; }
+  .MathJax_Display { margin: 4px 0 !important; }
+  mjx-container { max-width: 100%; }
+</style>
+</head>
+<body>
+<div id="v-loading" class="center-col">
+  <div class="spin"></div>
+  <div id="loading-sub" style="color:var(--txt2);font-size:12px;">Preparing test…</div>
+</div>
+<div id="v-error" class="center-col hidden">
+  <div style="font-size:44px;">⚠️</div>
+  <div id="error-msg" style="color:var(--txt2);"></div>
+  <button class="navbtn" onclick="AX.close()">Go Back</button>
+</div>
+<div id="app" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+  <div id="appbar" class="appbar"></div>
+  <div id="marksbar" class="marksbar hidden"></div>
+  <div id="scroll" class="scroll"></div>
+  <div id="botbar" class="botbar hidden"></div>
+</div>
+<div id="overlay" class="overlay" onclick="AX.closePalette()"></div>
+<div id="drawer" class="drawer"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.4/MathJax.js?config=TeX-AMS_HTML"></script>
+<script>
+if (window.MathJax) {
+  MathJax.Hub && MathJax.Hub.Config({
+    tex2jax: {
+      inlineMath: [['$','$'], ['\\(','\\)']],
+      displayMath: [['$$','$$'], ['\\[','\\]']],
+      processEscapes: true, processEnvironments: true,
+      skipTags: ['script','noscript','style','textarea','pre','code']
+    },
+    "HTML-CSS": { scale: 100, showMathMenu: false, imageFont: null },
+    showMathMenu: false, messageStyle: "none"
+  });
+}
+function typeset(el) {
+  try { if (window.MathJax && MathJax.Hub) MathJax.Hub.Queue(["Typeset", MathJax.Hub, el]); } catch (e) {}
+}
+
+var AX = (function () {
+  var S = {
+    questions: [], idx: 0, answers: {}, marked: {}, visited: {},
+    totalSeconds: 3600, timeLeft: 3600, timerId: null,
+    lang: 'both', submitting: false, config: {}
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id){ $(id).classList.remove('hidden'); }
+  function hide(id){ $(id).classList.add('hidden'); }
+  function esc(s){ return (s==null?'':String(s)); }
+
+  function bridge(name, arg) {
+    try { if (window.flutter_inappwebview) return window.flutter_inappwebview.callHandler(name, arg||{}); } catch(e){}
+    return Promise.resolve(null);
+  }
+
+  /* ── HTML sanitizing (mirrors MathHtmlRenderer.sanitizeHtml) ──
+     AppX question HTML ships <style>@font-face…</style> blocks that point at
+     broken/blocked font files (KOKILA etc.). We strip those so the platform's
+     own Devanagari/Latin fonts render the text, and drop the custom font-family
+     so nothing waits on a font that never loads. */
+  function sanitize(html) {
+    if (!html) return '';
+    var o = html;
+    o = o.replace(/<style[^>]*>[\s\S]*?<\/style\s*>/gi, '');
+    o = o.replace(/<script[^>]*>[\s\S]*?<\/script\s*>/gi, '');
+    o = o.replace(/<link[^>]*\/?>/gi, '');
+    o = o.replace(/<meta[^>]*\/?>/gi, '');
+    o = o.replace(/@font-face\s*\{[^}]*\}/gi, '');
+    o = o.replace(/on\w+\s*=\s*"[^"]*"/gi, '');
+    o = o.replace(/on\w+\s*=\s*'[^']*'/gi, '');
+    // Drop custom font-family declarations (KOKILA/Kruti/etc.) but keep other styles.
+    o = o.replace(/font-family\s*:\s*[^;"']*;?/gi, '');
+    // Strip any background/background-color inline styles from text nodes
+    o = o.replace(/background(-color)?\s*:\s*[^;"']*;?/gi, '');
+    return o;
+  }
+
+  function hasHindi(s){ return /[\u0900-\u097F]/.test(s); }
+  function hasEnglish(s){ return /[a-zA-Z]{3,}/.test(s.replace(/<[^>]*>/g,'').replace(/&[a-z]+;/g,'')); }
+
+  /* Bilingual split: many AppX questions carry English and Hindi as sibling
+     <p>/<span> blocks or separated by "/". For the EN/HI toggle we keep only the
+     matching-language blocks; 'both' shows everything. Falls back to full text
+     when a clean split isn't possible. */
+  function pickLang(html) {
+    if (S.lang === 'both') return html;
+    if (!hasHindi(html) || !hasEnglish(html)) return html;
+    // Split on block boundaries.
+    var blocks = html.split(/(?=<p[ >])|<br\s*\/?>\s*<br\s*\/?>/i);
+    if (blocks.length < 2) blocks = html.split(/<br\s*\/?>/i);
+    var keep = [];
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      var plain = b.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/gi, ' ').trim();
+      if (!plain) { keep.push(b); continue; }
+      var h = hasHindi(plain), e = hasEnglish(plain);
+      if (h && !e) { if (S.lang === 'hindi') keep.push(b); }
+      else if (e && !h) { if (S.lang === 'english') keep.push(b); }
+      else { keep.push(b); } // mixed/neutral → keep in both
+    }
+    var out = keep.join('');
+    return out.trim() ? out : html;
+  }
+
+  function fmtTime(sec){ sec=Math.max(0,sec); var m=Math.floor(sec/60), s=sec%60; return m+':'+String(s).padStart(2,'0'); }
+  function letter(n){ return String.fromCharCode(64+n); }
+
+  /* ── BOOT ── */
+  function boot() {
+    var cfg = window.__AX_CONFIG__ || {};
+    S.config = cfg;
+    S.questions = cfg.questions || [];
+    S.totalSeconds = (cfg.durationMinutes || 60) * 60;
+    S.timeLeft = S.totalSeconds;
+    if (!S.questions.length) {
+      hide('v-loading');
+      $('error-msg').textContent = 'No questions loaded.';
+      show('v-error');
+      return;
+    }
+    S.visited[0] = true;
+    hide('v-loading'); show('app');
+    startTimer();
+    render();
+  }
+
+  function startTimer() {
+    if (S.timerId) clearInterval(S.timerId);
+    S.timerId = setInterval(function () {
+      if (S.timeLeft <= 1) { clearInterval(S.timerId); S.timerId = null; doSubmit(true); }
+      else { S.timeLeft--; var t=$('tval'); if(t) t.textContent=fmtTime(S.timeLeft); }
+    }, 1000);
+  }
+
+  function anyBilingual() {
+    return S.questions.some(function (q) {
+      var blob = [q.question, q.option_1, q.option_2, q.option_3, q.option_4].join(' ');
+      return hasHindi(blob) && hasEnglish(blob);
+    });
+  }
+
+  function render() {
+    var q = S.questions[S.idx];
+    var total = S.questions.length;
+    var sel = S.answers[q.__id];
+
+    // App bar
+    $('appbar').innerHTML =
+      '<button class="iconbtn" onclick="AX.openPalette()">☰</button>' +
+      '<div class="title"><h1>' + esc(S.config.title || 'Exam') + '</h1>' +
+        '<p>' + esc(S.config.seriesName || '') + ' • Q ' + (S.idx + 1) + '/' + total + '</p></div>' +
+      '<div class="timer">⏱ <span id="tval">' + fmtTime(S.timeLeft) + '</span></div>' +
+      '<button class="submitlink" onclick="AX.confirmSubmit()">Submit</button>';
+
+    // Marks + language bar
+    var pos = q.positive_marks != null ? q.positive_marks : 1;
+    var neg = q.negative_marks != null ? q.negative_marks : 0;
+    var marksHtml = '<span class="mtag pos">+' + pos + ' Marks</span>';
+    if (parseFloat(neg) > 0) marksHtml += '<span class="mtag neg">-' + neg + ' Marks</span>';
+    if (anyBilingual()) {
+      marksHtml += '<div class="langtabs">' +
+        langBtn('EN', 'english') + langBtn('HI', 'hindi') + langBtn('Both', 'both') + '</div>';
+    }
+    $('marksbar').innerHTML = marksHtml;
+    show('marksbar');
+
+    // Body
+    var html = '<div class="qnum">Q. ' + (S.idx + 1) + '</div>';
+    html += '<div class="qhtml">' + pickLang(sanitize(q.question || '')) + '</div>';
+    html += '<div class="opts">';
+    q.__options.forEach(function (o, i) {
+      var isSel = sel === i;
+      html += '<div class="opt' + (isSel ? ' sel' : '') + '" onclick="AX.selectOpt(' + i + ')">' +
+        '<span class="key">' + letter(i + 1) + '</span>' +
+        '<div class="obody"><div class="ohtml">' + pickLang(sanitize(o.text || '')) + '</div>' +
+        (o.image ? '<div class="oimg"><img src="' + esc(o.image) + '"></div>' : '') +
+        '</div><span class="tick">✓</span></div>';
+    });
+    html += '</div><div style="height:12px"></div>';
+    $('scroll').innerHTML = html;
+    $('scroll').scrollTop = 0;
+
+    // Bottom bar
+    var marked = !!S.marked[q.__id];
+    var atFirst = S.idx === 0;
+    var atLast = S.idx === total - 1;
+    var fwd = atLast
+      ? '<button class="navbtn primary" onclick="AX.confirmSubmit()">Submit</button>'
+      : '<button class="navbtn primary" onclick="AX.next()">Next</button>';
+    $('botbar').innerHTML =
+      '<button class="obtn' + (marked ? ' marked' : '') + '" onclick="AX.toggleReview()">⚑ Mark Review</button>' +
+      (sel != null ? '<button class="icononly" title="Clear" onclick="AX.clearAns()">🗑</button>' : '') +
+      '<span class="spacer"></span>' +
+      '<button class="navbtn" ' + (atFirst ? 'disabled' : '') + ' onclick="AX.prev()">Prev</button>' +
+      fwd;
+    show('botbar');
+    typeset($('scroll'));
+  }
+
+  function langBtn(label, code) {
+    return '<button class="' + (S.lang === code ? 'on' : '') + '" onclick="AX.setLang(\'' + code + '\')">' + label + '</button>';
+  }
+  function setLang(code) { S.lang = code; render(); }
+
+  function selectOpt(i) {
+    var q = S.questions[S.idx];
+    S.answers[q.__id] = i;
+    render();
+    // Auto-advance after a short beat (matches the old native taker UX).
+    if (S.idx < S.questions.length - 1) {
+      setTimeout(function () {
+        if (S.answers[S.questions[S.idx].__id] === i && S.idx < S.questions.length - 1) {
+          goto(S.idx + 1);
+        }
+      }, 350);
+    }
+  }
+  function clearAns() { delete S.answers[S.questions[S.idx].__id]; render(); }
+  function toggleReview() {
+    var id = S.questions[S.idx].__id;
+    if (S.marked[id]) delete S.marked[id]; else S.marked[id] = true;
+    render();
+  }
+  function goto(i) {
+    if (i < 0 || i >= S.questions.length) return;
+    S.idx = i; S.visited[i] = true; render();
+  }
+  function next() { goto(S.idx + 1); }
+  function prev() { goto(S.idx - 1); }
+
+  /* ── Palette ── */
+  function openPalette() {
+    var html = '<div class="dhead"><h2>Questions Navigator</h2></div><div class="dscroll"><div class="grid">';
+    S.questions.forEach(function (q, i) {
+      var isAns = S.answers[q.__id] != null, isMarked = !!S.marked[q.__id], isVis = !!S.visited[i];
+      var cls = 'gcell';
+      if (isAns && isMarked) cls += ' ansmarked';
+      else if (isAns) cls += ' ans';
+      else if (isMarked) cls += ' marked';
+      else if (isVis) cls += ' visited';
+      if (i === S.idx) cls += ' cur';
+      html += '<div class="' + cls + '" onclick="AX.goto(' + i + ');AX.closePalette();">' + (i + 1) + '</div>';
+    });
+    html += '</div></div>';
+    html += '<div class="legend">' +
+      leg('#14532D', 'Answered') + leg('#4A2A00', 'Marked') + leg('#3B0764', 'Ans+Marked') +
+      leg('rgba(244,63,94,0.5)', 'Visited') + leg('#333', 'Unvisited') + '</div>';
+    html += '<div style="padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))">' +
+      '<button class="navbtn primary" style="width:100%" onclick="AX.closePalette();AX.confirmSubmit();">Submit Test</button></div>';
+    $('drawer').innerHTML = html;
+    $('overlay').classList.add('show');
+    $('drawer').classList.add('show');
+  }
+  function leg(color, label) { return '<div class="li"><span class="sw" style="background:' + color + '"></span>' + label + '</div>'; }
+  function closePalette() {
+    $('overlay').classList.remove('show');
+    $('drawer').classList.remove('show');
+  }
+
+  /* ── Submit ── */
+  function confirmSubmit() {
+    var ans = Object.keys(S.answers).length;
+    if (confirm('You answered ' + ans + ' of ' + S.questions.length + ' questions. Submit the exam now?')) doSubmit(false);
+  }
+
+  function doSubmit(auto) {
+    if (S.submitting) return;
+    S.submitting = true;
+    if (S.timerId) { clearInterval(S.timerId); S.timerId = null; }
+    hide('app');
+    $('loading-sub').textContent = 'Submitting attempt results…';
+    show('v-loading');
+    var timeTaken = Math.max(0, S.totalSeconds - S.timeLeft);
+    // answers keyed by the question's original id; Flutter re-scores.
+    var answersById = {};
+    Object.keys(S.answers).forEach(function (id) { answersById[id] = S.answers[id]; });
+    bridge('submit', { answers: answersById, timeTaken: timeTaken, auto: !!auto }).then(function (res) {
+      // Flutter navigates to the result screen on success; if it returns an
+      // error, resume the test.
+      if (res && res.success === false) {
+        S.submitting = false;
+        hide('v-loading'); show('app');
+        alert((res && res.error) || 'Failed to submit.');
+        startTimer(); render();
+      }
+    });
+  }
+
+  return {
+    boot: boot, close: function(){ bridge('close'); },
+    selectOpt: selectOpt, clearAns: clearAns, toggleReview: toggleReview,
+    next: next, prev: prev, goto: goto, setLang: setLang,
+    openPalette: openPalette, closePalette: closePalette,
+    confirmSubmit: confirmSubmit
+  };
+})();
+
+window.addEventListener('load', function(){ AX.boot(); });
+</script>
+</body>
+</html>

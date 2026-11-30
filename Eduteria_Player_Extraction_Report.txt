@@ -1,0 +1,53 @@
+EDUTERIA PLAYER EXTRACTION REPORT
+Source: uploaded base.apk (Flutter Android APK)
+
+IMPORTANT RESULT
+The APK does NOT contain a standalone Eduteria player source file that can be copied out as a complete Dart/HTML player. Flutter app code is compiled into libapp.so (AOT native library). The player screen and native player Dart source paths survive only as debug/package strings.
+
+PLAYER-RELATED PACKAGE PATHS FOUND
+- package:studyking_app/features/batches/presentation/video_player_screen.dart
+- package:studyking_app/core/network/native_video_player.dart
+- platform channel: studyking/native_video_player
+
+EDUTERIA-RELATED PACKAGE PATHS FOUND
+- package:studyking_app/features/batches/data/eduteria_api.dart
+- package:studyking_app/features/batches/presentation/eduteria_auth_dialog.dart
+- package:studyking_app/features/batches/presentation/eduteria_content_browser_screen.dart
+
+PLAYER / VIDEO FIELD IDENTIFIERS FOUND
+- hlsMasterUrl
+- hlsQualities
+- recording_hls
+- drmLicenseUrl
+- drmKey
+- isDrm
+- resolveDrmStream
+- EduteriaVideoDetails
+- EduteriaDrmConfig
+
+EDUTERIA API ROUTES FOUND IN THE APK
+- /eduteria/auth/states
+- /eduteria/auth/cities?stateId=
+- /eduteria/auth/send-otp
+- /eduteria/auth/verify-otp
+- /eduteria/auth/login
+- /eduteria/auth/register
+- /eduteria/batches
+- /eduteria/batches/
+- /eduteria/video-details
+
+AUTH HEADER NAMES FOUND
+- x-eduteria-token
+- x-eduteria-user-id
+
+EMBEDDED HTML PLAYER ASSET
+- assets/flutter_assets/assets/web/brainboxinstitute_pw_player_page.html
+This is named as a Brainbox/PW player page, not an Eduteria-specific standalone player. Its code includes generic stream handling and an Eduteria referer condition, but that does not prove it is Eduteria's complete player UI. It is not included as a substitute for an Eduteria player source.
+
+WHAT CAN AND CANNOT BE EXTRACTED
+- Confirmed: player package paths, platform channel name, Eduteria video/DRM model identifiers, API route strings and header names.
+- Not present as readable standalone source: complete Dart player implementation, exact widget tree, full playback logic, complete request/response schemas, actual video stream URLs, or a complete Eduteria player HTML file.
+- The strings .m3u8 and .mpd indicate formats/handling in the app but do not by themselves prove every Eduteria video uses those formats.
+
+NEXT STEP
+A separate compatible player can be built from scratch if the user supplies a legitimate sample video-details JSON response and a playback URL they are authorized to use. Do not put private tokens or DRM keys in a public file.
